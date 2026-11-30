@@ -283,12 +283,14 @@ jobs:
             echo "--- 修正 BakaSU uapi 版本对齐已装管理器 ---"
             echo "管理器: com.resukisu.resukisu v4.2.0-rc2  ksud uapi=4  上游源码 uapi=6"
             wget -q https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/fix_uapi4.sh
-            sh ./fix_uapi4.sh ./KernelSU/uapi/supercall.h || exit 1
-            echo "--- 修正 KSU_IOCTL_DYNAMIC_MANAGER 权限 ---"
             wget -q https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/fix_dynamic_manager.sh
-            sh ./fix_dynamic_manager.sh ./KernelSU/kernel/supercall/dispatch.c || exit 1
-            grep -n 'KERNEL_SU_UAPI_VERSION' ./KernelSU/uapi/supercall.h | head -3
-            grep -n -A3 'KSU_IOCTL_DYNAMIC_MANAGER' ./KernelSU/kernel/supercall/dispatch.c | grep -E 'perm_check' | head -3
+            cd ./KernelSU
+            sh ../fix_uapi4.sh ./uapi/supercall.h || exit 1
+            echo "--- 修正 KSU_IOCTL_DYNAMIC_MANAGER 权限 ---"
+            sh ../fix_dynamic_manager.sh ./kernel/supercall/dispatch.c || exit 1
+            grep -n 'KERNEL_SU_UAPI_VERSION' ./uapi/supercall.h | head -3
+            grep -n -A3 'KSU_IOCTL_DYNAMIC_MANAGER' ./kernel/supercall/dispatch.c | grep -E 'perm_check' | head -3
+            cd ..
           fi
 
       - name: 应用 KernelSU & SUSFS 补丁
