@@ -33,10 +33,15 @@ on:
         type: boolean
         default: 'false'
       lz4_enable:
-        description: '是否安装 lz4 1.10.0+zstd 1.5.7 补丁'
+        description: '是否安装 lz4 1.10.0 补丁'
         required: true
         type: boolean
         default: 'true'
+      zstd_upgrade_enable:
+        description: '是否安装 zstd 1.5.7 补丁(会破坏 zram 多后端 zstd,默认关闭)'
+        required: true
+        type: boolean
+        default: 'false'
       lz4kd_enable:
         description: '是否安装 LZ4KD 补丁(若已开启lz4+zstd补丁则可不开启)'
         required: true
@@ -342,7 +347,7 @@ jobs:
           cd ./common
           patch -p1 -F 3 < 001-lz4.patch || true
       - name: 应用 zstd 1.5.7 补丁
-        if: inputs.lz4_enable
+        if: inputs.lz4_enable && inputs.zstd_upgrade_enable
         run: |
           echo "正在添加 zstd 1.5.7 补丁..."
           cd kernel_workspace/common
@@ -378,6 +383,7 @@ jobs:
           patch -p1 -F 3 < lz4kd.patch || true
 
       - name: 校验 zstd 后端与 zram 补丁落地
+        if: inputs.zstd_upgrade_enable
         run: |
           cd kernel_workspace/common
           MISSING=0
@@ -396,6 +402,22 @@ jobs:
             exit 1
           fi
           echo "zstd 1.5.7 补丁落地校验通过"
+      - name: 校验 zram 多后端与 zstd 头文件 API 一致
+        if: ${{ !inputs.zstd_upgrade_enable }}
+        run: |
+          cd kernel_workspace/common
+          MISSING=0
+          for sym in zstd_custom_mem zstd_cdict zstd_ddict zstd_default_clevel zstd_get_cparams zstd_create_cdict_byreference zstd_create_ddict_byreference zstd_free_cdict zstd_free_ddict zstd_free_cctx zstd_free_dctx zstd_create_cctx_advanced zstd_create_dctx_advanced zstd_compress_using_cdict zstd_decompress_using_ddict; do
+            if ! grep -q "$sym" include/linux/zstd.h; then
+              echo "缺少符号: $sym"
+              MISSING=1
+            fi
+          done
+          if [ "$MISSING" = "1" ]; then
+            echo "zram backend_zstd.c 所需 API 缺失，终止构建"
+            exit 1
+          fi
+          echo "zram 多后端 zstd API 校验通过"
 
       - name: 修正 BakaSU 静态符号导出
         run: |
