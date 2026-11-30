@@ -38,10 +38,10 @@ on:
         type: boolean
         default: 'true'
       zstd_upgrade_enable:
-        description: '是否安装 zstd 1.5.7 补丁(会破坏 zram 多后端 zstd,默认关闭)'
+        description: '是否安装 zstd 1.5.7 补丁(含 zram 后端适配)'
         required: true
         type: boolean
-        default: 'false'
+        default: 'true'
       lz4kd_enable:
         description: '是否安装 LZ4KD 补丁(若已开启lz4+zstd补丁则可不开启)'
         required: true
@@ -374,6 +374,24 @@ jobs:
           fi
           ls -l lib/zstd/common/zstd_internal.h 2>/dev/null || true
           find . -name '*.rej' -path '*zstd*' 2>/dev/null | head -10 || true
+      - name: 适配 zram zstd 后端到 zstd 1.5.7 API
+        if: inputs.zstd_upgrade_enable
+        run: |
+          echo "正在适配 zram backend_zstd.c..."
+          cd kernel_workspace
+          rm -rf zramsrc
+          git clone --depth=1 https://github.com/$GITHUB_REPOSITORY.git -b $GITHUB_REF_NAME zramsrc
+          cp ./zramsrc/zram_patch/003-zram-zstd157.patch ./common/
+          cd ./common
+          if patch -p1 --dry-run -F 3 < 003-zram-zstd157.patch > /tmp/zramfix_dry.log 2>&1; then
+            patch -p1 -F 3 < 003-zram-zstd157.patch
+            echo "zram zstd 后端适配完成"
+          else
+            echo "[WARN] backend_zstd.c 适配补丁无法应用"
+            tail -20 /tmp/zramfix_dry.log
+            exit 1
+          fi
+          rm -f 003-zram-zstd157.patch
       - name: 应用 lz4kd 补丁
         if: inputs.lz4kd_enable
         run: |
@@ -402,22 +420,26 @@ jobs:
             exit 1
           fi
           echo "zstd 1.5.7 补丁落地校验通过"
-      - name: 校验 zram 多后端与 zstd 头文件 API 一致
-        if: ${{ !inputs.zstd_upgrade_enable }}
+      - name: 校验 zram zstd 后端已适配新版 API
+        if: inputs.zstd_upgrade_enable
         run: |
           cd kernel_workspace/common
           MISSING=0
-          for sym in zstd_custom_mem zstd_cdict zstd_ddict zstd_default_clevel zstd_get_cparams zstd_create_cdict_byreference zstd_create_ddict_byreference zstd_free_cdict zstd_free_ddict zstd_free_cctx zstd_free_dctx zstd_create_cctx_advanced zstd_create_dctx_advanced zstd_compress_using_cdict zstd_decompress_using_ddict; do
-            if ! grep -q "$sym" include/linux/zstd.h; then
-              echo "缺少符号: $sym"
+          for sym in ZSTD_createCDict_advanced ZSTD_createDDict_advanced ZSTD_freeCDict ZSTD_freeDDict ZSTD_CCtx ZSTD_DCtx; do
+            if ! grep -q "$sym" drivers/block/zram/backend_zstd.c; then
+              echo "backend_zstd.c 缺少: $sym"
               MISSING=1
             fi
           done
+          if grep -qE '\bzstd_cdict\b|\bzstd_custom_mem custom_mem' drivers/block/zram/backend_zstd.c; then
+            echo "backend_zstd.c 仍残留旧 API"
+            MISSING=1
+          fi
           if [ "$MISSING" = "1" ]; then
-            echo "zram backend_zstd.c 所需 API 缺失，终止构建"
+            echo "zram zstd 后端适配未生效，终止构建"
             exit 1
           fi
-          echo "zram 多后端 zstd API 校验通过"
+          echo "zram zstd 后端适配校验通过"
 
       - name: 修正 BakaSU 静态符号导出
         run: |
