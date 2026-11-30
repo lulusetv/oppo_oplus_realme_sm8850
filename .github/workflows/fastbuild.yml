@@ -425,7 +425,7 @@ jobs:
         run: |
           cd kernel_workspace/common
           MISSING=0
-          for sym in ZSTD_createCDict_advanced ZSTD_createDDict_advanced ZSTD_freeCDict ZSTD_freeDDict ZSTD_CCtx ZSTD_DCtx; do
+          for sym in ZSTD_createCDict_advanced ZSTD_createDDict_advanced ZSTD_freeCDict ZSTD_freeDDict ZSTD_createCCtx_advanced ZSTD_createDCtx_advanced ZSTD_freeCCtx ZSTD_freeDCtx; do
             if ! grep -q "$sym" drivers/block/zram/backend_zstd.c; then
               echo "backend_zstd.c 缺少: $sym"
               MISSING=1
