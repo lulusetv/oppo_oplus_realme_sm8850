@@ -423,17 +423,21 @@ jobs:
             echo "正在启用 Droidspaces 容器支持..."
             cd kernel_workspace/common
             wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/droidspaces_patch/fix_sysvipc_kabi_a16-6.12.patch
-            patch -p1 -F 3 < fix_sysvipc_kabi_a16-6.12.patch || true
+            echo "[Droidspaces] sysvipc:"; patch -p1 -F 3 < fix_sysvipc_kabi_a16-6.12.patch || echo "  [WARN] sysvipc 未应用"
             wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/droidspaces_patch/fix_oplus_bsp_midas.patch
-            patch -p1 -F 3 < fix_oplus_bsp_midas.patch || true
+            echo "[Droidspaces] oplus_bsp_midas:"; patch -p1 -F 3 < fix_oplus_bsp_midas.patch || echo "  [WARN] oplus_bsp_midas 未应用"
             wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/droidspaces_patch/ddl_hit_hook.patch
-            patch -p1 -F 3 < ddl_hit_hook.patch || true
+            echo "[Droidspaces] ddl_hit_hook:"; patch -p1 -F 3 < ddl_hit_hook.patch || echo "  [WARN] ddl_hit_hook 未应用"
             wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/droidspaces_patch/ntsync_compat_${{ env.ANDROID_VERSION }}-${{ env.KERNEL_VERSION }}.patch
-            patch -p1 -F 3 < ntsync_compat_${{ env.ANDROID_VERSION }}-${{ env.KERNEL_VERSION }}.patch || true
+            echo "[Droidspaces] ntsync:"; patch -p1 -F 3 < ntsync_compat_${{ env.ANDROID_VERSION }}-${{ env.KERNEL_VERSION }}.patch || echo "  [WARN] ntsync 未应用"
             wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/droidspaces_patch/Kernel_6.12_netns_only.patch
-            patch -p1 -F 3 < Kernel_6.12_netns_only.patch || true
+            echo "[Droidspaces] netns_only:"; patch -p1 -F 3 < Kernel_6.12_netns_only.patch || echo "  [WARN] netns_only 未应用"
             wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/cve-2026-43499-rtmutex-6.12.patch
-            patch -p1 -F 3 < cve-2026-43499-rtmutex-6.12.patch || true
+            echo "[CVE-2026-43499] rtmutex:"; patch -p1 -F 3 < cve-2026-43499-rtmutex-6.12.patch || echo "  [WARN] rtmutex 未应用"
+            echo "[Droidspaces] source_check:"
+            grep -q 'ghost-task-sentinel' kernel/pid.c && echo "  OK pid.c ghost task" || echo "  [WARN] pid.c 无 ghost task"
+            grep -q 'update_ddl_hit_history_new' kernel/module/main.c && echo "  OK ddl_hit_hook" || echo "  [WARN] ddl_hit_hook 缺失"
+            grep -q 'struct net_ext' include/net/net_namespace.h && echo "  OK net_ext" || echo "  [WARN] net_ext 缺失"
             echo "CONFIG_SYSVIPC=y" >> ./arch/arm64/configs/gki_defconfig
             echo "CONFIG_DEVTMPFS=y" >> ./arch/arm64/configs/gki_defconfig
             echo "CONFIG_POSIX_MQUEUE=y" >> ./arch/arm64/configs/gki_defconfig
