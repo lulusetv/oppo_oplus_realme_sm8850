@@ -345,6 +345,25 @@ jobs:
           fi
           echo "zstd 后端符号校验通过"
 
+      - name: 修正 BakaSU 静态符号导出
+        run: |
+          cd kernel_workspace/common
+          F=security/selinux/selinuxfs.c
+          if ! grep -qF 'static ssize_t (*write_op[]' "$F"; then
+            sed -i 's|^static ssize_t (\*const write_op\[\])|static ssize_t (*write_op[])|' "$F"
+          fi
+          if ! grep -qF 'static const struct file_operations sel_handle_status_ops' "$F"; then
+            sed -i 's|^static struct file_operations sel_handle_status_ops|static const struct file_operations sel_handle_status_ops|' "$F"
+            sed -i 's|^static const struct file_operations \*sel_handle_status_ops|static const struct file_operations sel_handle_status_ops|' "$F"
+          fi
+          for s in 'static ssize_t (*write_op[]' 'static const struct file_operations sel_handle_status_ops'; do
+            if ! grep -qF "$s" "$F"; then
+              echo "BakaSU 符号缺失: $s"
+              exit 1
+            fi
+          done
+          echo "BakaSU 静态符号校验通过"
+
       - name: 添加SUSFS 配置项
         if: inputs.susfs_enable
         run: |
