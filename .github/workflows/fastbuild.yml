@@ -279,6 +279,17 @@ jobs:
           else
             echo "已选择无内置KernelSU模式，跳过KernelSU配置..."
           fi
+          if [[ ${{ github.event.inputs.ksu_type }} == "bakasu" ]]; then
+            echo "--- 修正 BakaSU uapi 版本对齐已装管理器 ---"
+            echo "管理器: com.resukisu.resukisu v4.2.0-rc2  ksud uapi=4  上游源码 uapi=6"
+            wget -q https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/fix_uapi4.sh
+            sh ./fix_uapi4.sh ./KernelSU/uapi/supercall.h || exit 1
+            echo "--- 修正 KSU_IOCTL_DYNAMIC_MANAGER 权限 ---"
+            wget -q https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/fix_dynamic_manager.sh
+            sh ./fix_dynamic_manager.sh ./KernelSU/kernel/supercall/dispatch.c || exit 1
+            grep -n 'KERNEL_SU_UAPI_VERSION' ./KernelSU/uapi/supercall.h | head -3
+            grep -n -A3 'KSU_IOCTL_DYNAMIC_MANAGER' ./KernelSU/kernel/supercall/dispatch.c | grep -E 'perm_check' | head -3
+          fi
 
       - name: 应用 KernelSU & SUSFS 补丁
         if: inputs.susfs_enable
@@ -320,7 +331,26 @@ jobs:
           cp ./$GITHUB_ACTOR/zram_patch/001-lz4.patch ./common/
           cd ./common
           patch -p1 -F 3 < 001-lz4.patch || true
-
+      - name: 应用 zstd 1.5.7 补丁
+        if: inputs.lz4_enable
+        run: |
+          echo "正在添加 zstd 1.5.7 补丁..."
+          cd kernel_workspace/common
+          wget -q https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/zram_patch/002-zstd.patch
+          patch -p1 -F 3 --dry-run < 002-zstd.patch > /tmp/zstd_dry.log 2>&1
+          DRY_RC=$?
+          echo "dry-run 退出码: $DRY_RC"
+          tail -20 /tmp/zstd_dry.log
+          if [ $DRY_RC -eq 0 ]; then
+            echo "dry-run 全部通过，正式应用"
+            patch -p1 -F 3 < 002-zstd.patch
+            echo "zstd 1.5.7 应用完成"
+          else
+            echo "[WARN] zstd dry-run 存在失败 hunk，改用容错模式"
+            patch -p1 -F 5 < 002-zstd.patch || echo "  [WARN] zstd 部分 hunk 未应用"
+          fi
+          ls -l lib/zstd/common/zstd_internal.h 2>/dev/null
+          find . -name '*.rej' -path '*zstd*' 2>/dev/null | head -10
       - name: 应用 lz4kd 补丁
         if: inputs.lz4kd_enable
         run: |
@@ -453,7 +483,23 @@ jobs:
         run: |
           echo "正在启用ADIOS IO调度器(将截止时间优先调度算法与基于自主学习的自适应延迟控制算法相结合, 降低I/O延迟)…"
           cd kernel_workspace
-
+      - name: 启用 EVDI 外接显示支持
+        run: |
+          cd kernel_workspace/common
+          wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/droidspaces_patch/evdi_drm.patch
+          if patch -p1 --dry-run -F 3 < evdi_drm.patch; then
+            patch -p1 -F 3 < evdi_drm.patch
+            echo "  OK evdi_drm"
+          elif patch -p1 --dry-run -F 5 < evdi_drm.patch; then
+            patch -p1 -F 5 < evdi_drm.patch
+            echo "  OK evdi_drm (F5)"
+          else
+            echo "  [WARN] evdi_drm 未应用"
+          fi
+          grep -q 'source "drivers/gpu/drm/evdi/Kconfig"' drivers/gpu/drm/Kconfig && echo "  OK evdi Kconfig" || echo "  [WARN] evdi Kconfig 缺失"
+          test -f drivers/gpu/drm/evdi/evdi_drv.h && echo "  OK evdi 目录" || echo "  [WARN] evdi 目录缺失"
+          echo "CONFIG_DRM_LINDROID_EVDI=y" >> ./arch/arm64/configs/gki_defconfig
+          find . -name '*.rej' -o -name '*.orig' | head -20
       - name: 启用Re-Kernel支持
         if: inputs.rekernel_enable
         run: |
