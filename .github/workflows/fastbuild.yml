@@ -690,12 +690,10 @@ jobs:
             echo "未找到内核镜像文件，构建可能出错"
             exit 1
           fi
-          echo "--- 写入机型防护 ---"
-          sed -i 's/^do.cleanuponabort=0$/do.cleanuponabort=1/' anykernel.sh
+          echo "--- 写入设备信息提示 ---"
           cp ../../../ak3_guard.py ./ak3_guard.py
           python3 ./ak3_guard.py
-          grep -n 'guard_device' anykernel.sh | head -3
-          grep -n 'cleanuponabort' anykernel.sh
+          grep -n 'show_device_info' anykernel.sh | head -3
           if [[ ${{ github.event.inputs.ksu_type }} == "sukisu" ]]; then
             KSU_TYPENAME="SukiSU"
           elif [[ ${{ github.event.inputs.ksu_type }} == "bakasu" ]]; then
