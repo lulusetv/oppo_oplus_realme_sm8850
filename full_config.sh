@@ -5,7 +5,7 @@ if [ ! -f "$D" ]; then
  exit 1
 fi
 T=$(mktemp)
-awk '/^CONFIG_LOCALVERSION/ || /^CONFIG_KSU/ || /^CONFIG_SUSFS/ || /^CONFIG_RUST/ || /^CONFIG_ANDROID_BINDER/ || /^CONFIG_HEADERS_INSTALL/ || /^CONFIG_KPM/ {next} {print}' "$D" > "$T"
+awk '/^CONFIG_LOCALVERSION/ || /^CONFIG_KSU/ || /^CONFIG_SUSFS/ || /^CONFIG_RUST/ || /^CONFIG_ANDROID_BINDER_IPC_RUST/ || /^CONFIG_HEADERS_INSTALL/ || /^CONFIG_KPM/ {next} {print}' "$D" > "$T"
 cat "$T" > "$D"
 rm -f "$T"
 cat >> "$D" <<'EOF'
