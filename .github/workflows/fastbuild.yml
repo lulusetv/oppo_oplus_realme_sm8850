@@ -741,24 +741,6 @@ jobs:
           echo "--- 编译后环境文件时间戳: ---"
           LD_PRELOAD=$PRELOAD_LIBS stat ./Makefile
           echo "内核编译完成！"
-          echo "--- 单独编译 zram.ko (与 Image 同源同配置) ---"
-          make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="$(pwd)/cc-wrapper" LD="$(pwd)/ld-wrapper" OBJCOPY="llvm-objcopy" O=out M=drivers/block/zram modules
-          ZRAM_KO="$(pwd)/out/drivers/block/zram/zram.ko"
-          if [ -f "$ZRAM_KO" ]; then
-            echo "zram.ko 编译成功: $(ls -l $ZRAM_KO)"
-            echo "vermagic: $(strings $ZRAM_KO | grep -m1 '^vermagic=')"
-            cp "$ZRAM_KO" "$WORKDIR/kernel_workspace/zram_new.ko"
-          else
-            echo "zram.ko 未产出，查找备用路径"
-            find "$(pwd)/out" -name 'zram.ko' -type f 2>/dev/null | head -5
-            ZALT="$(find "$(pwd)/out" -name 'zram.ko' -type f 2>/dev/null | head -1)"
-            if [ -n "$ZALT" ]; then
-              cp "$ZALT" "$WORKDIR/kernel_workspace/zram_new.ko"
-              echo "已取用备用路径: $ZALT"
-            else
-              echo "[WARN] zram.ko 完全未找到，将于打包阶段回退上游模块"
-            fi
-          fi
           if [[ "${{ github.event.inputs.ccache_debug }}" == "true" ]]; then
             echo "正在打包ccache日志及调试信息..."
             cd ..
@@ -816,25 +798,6 @@ jobs:
             KSU_TYPENAME="KSU"
           else
             KSU_TYPENAME="none"
-          fi
-          if [[ "${{ github.event.inputs.lz4kd_enable }}" == "true" ]]; then
-            wget -q https://raw.githubusercontent.com/$GITHUB_REPOSITORY/refs/heads/$GITHUB_REF_NAME/zram.zip
-            ZNEW="../zram_new.ko"
-            if [ -f "$ZNEW" ]; then
-              echo "--- 用新编 zram.ko 重建 zram.zip ---"
-              echo "新模块 vermagic: $(strings $ZNEW | grep -m1 '^vermagic=')"
-              rm -rf /tmp/zramrebuild && mkdir -p /tmp/zramrebuild
-              unzip -q zram.zip -d /tmp/zramrebuild
-              echo "旧模块 vermagic: $(strings /tmp/zramrebuild/zram.ko | grep -m1 '^vermagic=')"
-              cp -f "$ZNEW" /tmp/zramrebuild/zram.ko
-              echo "替换后 vermagic: $(strings /tmp/zramrebuild/zram.ko | grep -m1 '^vermagic=')"
-              rm -f zram.zip
-              (cd /tmp/zramrebuild && zip -q -r -X ../zram_rebuilt.zip module.prop service.sh action.sh META-INF zram.ko)
-              mv -f /tmp/zram_rebuilt.zip zram.zip
-              echo "重建完成: $(ls -l zram.zip)"
-            else
-              echo "[WARN] 未找到新编 zram.ko，沿用上游模块（存在版本不匹配风险）"
-            fi
           fi
           if [[ ${{ github.event.inputs.kpm_enable }} == 'true' ]]; then
             wget https://github.com/cctv18/KPatch-Next/releases/latest/download/kpn.zip
