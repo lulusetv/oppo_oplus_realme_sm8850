@@ -5,7 +5,7 @@ if [ ! -f "$D" ]; then
  exit 1
 fi
 T=$(mktemp)
-awk '/^CONFIG_[A-Z0-9_]+=/ && !/^CONFIG_LOCALVERSION/ && !/^CONFIG_KSU/ && !/^CONFIG_SUSFS/ && !/^CONFIG_RUST/ && !/^CONFIG_ANDROID_BINDER/ && !/^CONFIG_HEADERS_INSTALL/ && !/^CONFIG_KPM/ {next} {print}' "$D" > "$T"
+awk '/^CONFIG_LOCALVERSION/ || /^CONFIG_KSU/ || /^CONFIG_SUSFS/ || /^CONFIG_RUST/ || /^CONFIG_ANDROID_BINDER/ || /^CONFIG_HEADERS_INSTALL/ || /^CONFIG_KPM/ {next} {print}' "$D" > "$T"
 cat "$T" > "$D"
 rm -f "$T"
 cat >> "$D" <<'EOF'
@@ -635,4 +635,7 @@ CONFIG_ADVISE_SYSCALLS=y
 CONFIG_CACHESTAT_SYSCALL=y
 CONFIG_ANDROID_WRAPFD=y
 EOF
+awk 'BEGIN{n=0} /^CONFIG_[A-Z0-9_]+=/ {k=$0; sub(/=.*/,"",k); if(!(k in seen)){seen[k]=++n; key[n]=k}; last[k]=$0; next} /^# CONFIG_[A-Z0-9_]+ is not set/ {s=$0; k=s; sub(/^# /,"",k); sub(/ is not set.*/,"",k); if(!(k in seen)){seen[k]=++n; key[n]=k}; last[k]=$0; next} END{for(i=1;i<=n;i++) print last[key[i]]}' "$D" > "$D.out"
+mv "$D.out" "$D"
+rm -f "$D.dedup"
 echo "full_config.sh: done"
