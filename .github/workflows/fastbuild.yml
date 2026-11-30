@@ -346,27 +346,35 @@ jobs:
         run: |
           echo "正在添加 zstd 1.5.7 补丁..."
           cd kernel_workspace/common
-          wget -q https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/zram_patch/002-zstd.patch
+          rm -f 002-zstd.patch
+          if curl -fsSL --retry 3 --max-time 120 -o 002-zstd.patch https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/zram_patch/002-zstd.patch; then
+            echo "  下载完成 size=$(wc -c < 002-zstd.patch)"
+          else
+            echo "  [WARN] 下载失败，跳过 zstd 补丁"
+            exit 0
+          fi
+          set +e
           patch -p1 -F 3 --dry-run < 002-zstd.patch > /tmp/zstd_dry.log 2>&1
           DRY_RC=$?
+          set -e
           echo "dry-run 退出码: $DRY_RC"
           tail -20 /tmp/zstd_dry.log
-          if [ $DRY_RC -eq 0 ]; then
+          if [ "$DRY_RC" -eq 0 ]; then
             echo "dry-run 全部通过，正式应用"
-            patch -p1 -F 3 < 002-zstd.patch
+            patch -p1 -F 3 < 002-zstd.patch || true
             echo "zstd 1.5.7 应用完成"
           else
             echo "[WARN] zstd dry-run 存在失败 hunk，改用容错模式"
             patch -p1 -F 5 < 002-zstd.patch || echo "  [WARN] zstd 部分 hunk 未应用"
           fi
-          ls -l lib/zstd/common/zstd_internal.h 2>/dev/null
-          find . -name '*.rej' -path '*zstd*' 2>/dev/null | head -10
+          ls -l lib/zstd/common/zstd_internal.h 2>/dev/null || true
+          find . -name '*.rej' -path '*zstd*' 2>/dev/null | head -10 || true
       - name: 应用 lz4kd 补丁
         if: inputs.lz4kd_enable
         run: |
           echo "正在添加lz4kd补丁…"
           cd kernel_workspace/common
-          wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/lz4kd.patch
+          wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/lz4kd.patch || true
           patch -p1 -F 3 < lz4kd.patch || true
 
       - name: 校验 zram zstd 后端与 vendor zstd 头文件一致
