@@ -282,15 +282,23 @@ jobs:
           if [[ ${{ github.event.inputs.ksu_type }} == "bakasu" ]]; then
             echo "--- 修正 BakaSU uapi 版本对齐已装管理器 ---"
             echo "管理器: com.resukisu.resukisu v4.2.0-rc2  ksud uapi=4  上游源码 uapi=6"
-            KSU_DIR=$(readlink -f ./KernelSU)
-            echo "  KSU_DIR=$KSU_DIR"
+            echo "  pwd=$(pwd)"
             wget -q -O /tmp/fix_uapi4.sh https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/fix_uapi4.sh
             wget -q -O /tmp/fix_dynamic_manager.sh https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/fix_dynamic_manager.sh
-            sh /tmp/fix_uapi4.sh "$KSU_DIR/uapi/supercall.h" || exit 1
+            if [ -f ./uapi/supercall.h ]; then
+              KSU_H=./uapi/supercall.h
+              KSU_D=./kernel/supercall/dispatch.c
+            else
+              KSU_H=$(find . -path '*/uapi/supercall.h' | head -1)
+              KSU_D=$(find . -path '*/kernel/supercall/dispatch.c' | head -1)
+            fi
+            echo "  KSU_H=$KSU_H"
+            echo "  KSU_D=$KSU_D"
+            sh /tmp/fix_uapi4.sh "$KSU_H" || exit 1
             echo "--- 修正 KSU_IOCTL_DYNAMIC_MANAGER 权限 ---"
-            sh /tmp/fix_dynamic_manager.sh "$KSU_DIR/kernel/supercall/dispatch.c" || exit 1
-            grep -n 'KERNEL_SU_UAPI_VERSION' "$KSU_DIR/uapi/supercall.h" | head -3
-            grep -n -A3 'KSU_IOCTL_DYNAMIC_MANAGER' "$KSU_DIR/kernel/supercall/dispatch.c" | grep -E 'perm_check' | head -3
+            sh /tmp/fix_dynamic_manager.sh "$KSU_D" || exit 1
+            grep -n 'KERNEL_SU_UAPI_VERSION' "$KSU_H" | head -3
+            grep -n -A3 'KSU_IOCTL_DYNAMIC_MANAGER' "$KSU_D" | grep -E 'perm_check' | head -3
           fi
 
       - name: 应用 KernelSU & SUSFS 补丁
