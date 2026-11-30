@@ -291,7 +291,15 @@ jobs:
             cp ./susfs4ksu/kernel_patches/fs/* ./common/fs/
             cp ./susfs4ksu/kernel_patches/include/linux/* ./common/include/linux/
             cd ./common
-            patch -p1 -F 3 < 50_add_susfs_in_gki-${{ env.ANDROID_VERSION }}-${{ env.KERNEL_VERSION }}.patch || true
+            echo "正在适配 OPPO vendor 改动 (vma_pages -> vma_data_pages)..."
+            sed -i 's|^ \tif (!vma_pages(vma))$| \tif (!vma_data_pages(vma))|' 50_add_susfs_in_gki-${{ env.ANDROID_VERSION }}-${{ env.KERNEL_VERSION }}.patch
+            if ! grep -q 'vma_data_pages(vma)' 50_add_susfs_in_gki-${{ env.ANDROID_VERSION }}-${{ env.KERNEL_VERSION }}.patch; then
+              echo "ERROR: 适配失败，未找到 vma_pages 上下文行"
+              exit 1
+            fi
+            echo "适配完成，开始应用补丁 (零容错模式)..."
+            patch -p1 -F 0 < 50_add_susfs_in_gki-${{ env.ANDROID_VERSION }}-${{ env.KERNEL_VERSION }}.patch
+            echo "SUSFS 补丁应用成功"
             cd ..
           else
             echo "已选择无内置KernelSU模式，跳过susfs配置..."
