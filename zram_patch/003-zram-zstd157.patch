@@ -1,0 +1,108 @@
+--- a/drivers/block/zram/backend_zstd.c
++++ b/drivers/block/zram/backend_zstd.c
+@@ -15,9 +15,9 @@
+ };
+ 
+ struct zstd_params {
+-	zstd_custom_mem custom_mem;
+-	zstd_cdict *cdict;
+-	zstd_ddict *ddict;
++	ZSTD_customMem custom_mem;
++	ZSTD_CDict *cdict;
++	ZSTD_DDict *ddict;
+ 	zstd_parameters cprm;
+ };
+ 
+@@ -52,8 +52,8 @@
+ 	if (!zp)
+ 		return;
+ 
+-	zstd_free_cdict(zp->cdict);
+-	zstd_free_ddict(zp->ddict);
++	ZSTD_freeCDict(zp->cdict);
++	ZSTD_freeDDict(zp->ddict);
+ 	kfree(zp);
+ }
+ 
+@@ -68,25 +68,29 @@
+ 
+ 	params->drv_data = zp;
+ 	if (params->level == ZCOMP_PARAM_NO_LEVEL)
+-		params->level = zstd_default_clevel();
++		params->level = ZSTD_defaultCLevel();
+ 
+ 	zp->cprm = zstd_get_params(params->level, PAGE_SIZE);
+ 
+ 	zp->custom_mem.customAlloc = zstd_custom_alloc;
+ 	zp->custom_mem.customFree = zstd_custom_free;
+ 
+-	prm = zstd_get_cparams(params->level, PAGE_SIZE,
++	prm = ZSTD_getCParams(params->level, PAGE_SIZE,
+ 			       params->dict_sz);
+ 
+-	zp->cdict = zstd_create_cdict_byreference(params->dict,
++	zp->cdict = ZSTD_createCDict_advanced(params->dict,
+ 						  params->dict_sz,
++						  ZSTD_dlm_byRef,
++						  ZSTD_dct_auto,
+ 						  prm,
+ 						  zp->custom_mem);
+ 	if (!zp->cdict)
+ 		goto error;
+ 
+-	zp->ddict = zstd_create_ddict_byreference(params->dict,
++	zp->ddict = ZSTD_createDDict_advanced(params->dict,
+ 						  params->dict_sz,
++						  ZSTD_dlm_byRef,
++						  ZSTD_dct_auto,
+ 						  zp->custom_mem);
+ 	if (!zp->ddict)
+ 		goto error;
+@@ -115,12 +119,12 @@
+ 	if (zctx->cctx_mem)
+ 		vfree(zctx->cctx_mem);
+ 	else
+-		zstd_free_cctx(zctx->cctx);
++		ZSTD_freeCCtx(zctx->cctx);
+ 
+ 	if (zctx->dctx_mem)
+ 		vfree(zctx->dctx_mem);
+ 	else
+-		zstd_free_dctx(zctx->dctx);
++		ZSTD_freeDCtx(zctx->dctx);
+ 
+ 	kfree(zctx);
+ }
+@@ -158,11 +162,11 @@
+ 	} else {
+ 		struct zstd_params *zp = params->drv_data;
+ 
+-		zctx->cctx = zstd_create_cctx_advanced(zp->custom_mem);
++		zctx->cctx = ZSTD_createCCtx_advanced(zp->custom_mem);
+ 		if (!zctx->cctx)
+ 			goto error;
+ 
+-		zctx->dctx = zstd_create_dctx_advanced(zp->custom_mem);
++		zctx->dctx = ZSTD_createDCtx_advanced(zp->custom_mem);
+ 		if (!zctx->dctx)
+ 			goto error;
+ 	}
+@@ -186,7 +190,7 @@
+ 		ret = zstd_compress_cctx(zctx->cctx, req->dst, req->dst_len,
+ 					 req->src, req->src_len, &zp->cprm);
+ 	else
+-		ret = zstd_compress_using_cdict(zctx->cctx, req->dst,
++		ret = ZSTD_compress_usingCDict(zctx->cctx, req->dst,
+ 						req->dst_len, req->src,
+ 						req->src_len,
+ 						zp->cdict);
+@@ -207,7 +211,7 @@
+ 		ret = zstd_decompress_dctx(zctx->dctx, req->dst, req->dst_len,
+ 					   req->src, req->src_len);
+ 	else
+-		ret = zstd_decompress_using_ddict(zctx->dctx, req->dst,
++		ret = ZSTD_decompress_usingDDict(zctx->dctx, req->dst,
+ 						  req->dst_len, req->src,
+ 						  req->src_len, zp->ddict);
+ 	if (zstd_is_error(ret))
+
