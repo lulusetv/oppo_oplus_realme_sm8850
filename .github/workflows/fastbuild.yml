@@ -785,7 +785,7 @@ jobs:
             exit 1
           fi
           echo "--- 写入设备信息提示 ---"
-          cp ../../../ak3_guard.py ./ak3_guard.py
+          cp ../../ak3_guard.py ./ak3_guard.py
           python3 ./ak3_guard.py
           grep -n 'show_device_info' anykernel.sh | head -3
           if [[ ${{ github.event.inputs.ksu_type }} == "sukisu" ]]; then
