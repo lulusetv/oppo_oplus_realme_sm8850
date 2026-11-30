@@ -377,21 +377,25 @@ jobs:
           wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/lz4kd.patch || true
           patch -p1 -F 3 < lz4kd.patch || true
 
-      - name: 校验 zram zstd 后端与 vendor zstd 头文件一致
+      - name: 校验 zstd 后端与 zram 补丁落地
         run: |
           cd kernel_workspace/common
           MISSING=0
-          for sym in zstd_custom_mem zstd_cdict zstd_ddict zstd_get_cparams zstd_default_clevel zstd_create_cdict_byreference zstd_create_ddict_byreference zstd_free_cdict zstd_free_ddict zstd_free_cctx zstd_free_dctx zstd_create_cctx_advanced zstd_create_dctx_advanced zstd_compress_using_cdict zstd_decompress_using_ddict; do
-            if ! grep -q "$sym" include/linux/zstd.h; then
+          if [ ! -f lib/zstd/common/zstd_internal.h ]; then
+            echo "缺少 lib/zstd/common/zstd_internal.h"
+            MISSING=1
+          fi
+          for sym in ZSTD_createCCtx_advanced ZSTD_compress_usingCDict ZSTD_createCDict_byReference ZSTD_createDCtx_advanced ZSTD_decompress_usingDDict; do
+            if ! grep -q "$sym" include/linux/zstd_lib.h; then
               echo "缺少符号: $sym"
               MISSING=1
             fi
           done
           if [ "$MISSING" = "1" ]; then
-            echo "zstd 头文件与 backend_zstd.c 不匹配，终止构建"
+            echo "zstd 1.5.7 补丁未正确落地，终止构建"
             exit 1
           fi
-          echo "zstd 后端符号校验通过"
+          echo "zstd 1.5.7 补丁落地校验通过"
 
       - name: 修正 BakaSU 静态符号导出
         run: |
