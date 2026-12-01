@@ -377,8 +377,9 @@ jobs:
       - name: 适配 zram zstd 后端到 zstd 1.5.7 API
         if: inputs.zstd_upgrade_enable
         run: |
+          cd kernel_workspace/common
           echo "正在适配 zram backend_zstd.c..."
-          cd kernel_workspace
+          cd ..
           rm -rf zramsrc
           git clone --depth=1 https://github.com/$GITHUB_REPOSITORY.git -b $GITHUB_REF_NAME zramsrc
           cp ./zramsrc/zram_patch/003-zram-zstd157.patch ./common/
