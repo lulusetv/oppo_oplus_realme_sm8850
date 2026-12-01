@@ -647,7 +647,8 @@ jobs:
             if [ ! -f "$f" ]; then echo "缺少 $f"; exit 1; fi
           done
           grep -q 'obj-\$(CONFIG_SCHED_BORE) += bore.o' kernel/sched/Makefile || { echo "Makefile 缺 bore.o"; exit 1; }
-          grep -q 'update_curr_bore' kernel/sched/fair.c || { echo "fair.c 缺 update_curr_bore"; exit 1; }
+          grep -q 'update_curr_bore(task_of(curr), delta_exec)' kernel/sched/fair.c || { echo "fair.c 缺 update_curr_bore 调用"; exit 1; }
+          grep -q 'u64 slice = sysctl_sched_base_slice;' kernel/sched/fair.c || { echo "fair.c 缺 set_protect_slice 适配"; exit 1; }
           grep -q 'futex_waiting' kernel/futex/waitwake.c || { echo "waitwake.c 缺 futex_waiting"; exit 1; }
           grep -q 'sched_bore                   = 0' kernel/sched/bore.c || { echo "sched_bore 默认值未改为 0"; exit 1; }
           echo "BORE 应用完成"
