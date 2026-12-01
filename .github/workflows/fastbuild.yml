@@ -509,8 +509,8 @@ jobs:
             cd kernel_workspace
             if [[ "${{ github.event.inputs.bbr_enable }}" == "default" ]]; then
               echo "CONFIG_DEFAULT_TCP_CONG=\"bbr\"" >> ./common/arch/arm64/configs/gki_defconfig
-            else
-              echo "CONFIG_DEFAULT_TCP_CONG=\"${{ github.event.inputs.bbr_enable }}\"" >> ./common/arch/arm64/configs/gki_defconfig
+            elif [[ "${{ github.event.inputs.bbr_enable }}" == "true" ]]; then
+              echo "CONFIG_DEFAULT_TCP_CONG=\"cubic\"" >> ./common/arch/arm64/configs/gki_defconfig
             fi
           fi
 
