@@ -80,17 +80,61 @@ def fix_fair_tunable():
     write(p, s)
     return 'fair-tunable: patched'
 
+def fix_set_protect_slice():
+    p = 'kernel/sched/fair.c'
+    s = read(p)
+    if 'u64 slice = sysctl_sched_base_slice;' in s:
+        return 'set-protect-slice: already'
+    old = 'u64 slice = normalized_sysctl_sched_base_slice;'
+    if old not in s:
+        return 'set-protect-slice: MISS'
+    new = (
+        '#ifdef CONFIG_SCHED_BORE\n'
+        '\tu64 slice = sysctl_sched_base_slice;\n'
+        '#else\n'
+        '\tu64 slice = normalized_sysctl_sched_base_slice;\n'
+        '#endif\n'
+    )
+    s = s.replace(old, new, 1)
+    write(p, s)
+    return 'set-protect-slice: patched'
+
 def fix_fair_update_curr():
     p = 'kernel/sched/fair.c'
     s = read(p)
-    if 'update_curr_bore(p, delta_exec)' in s:
+    bad = (
+        '}\n'
+        '\n'
+        '#ifdef CONFIG_SCHED_BORE\n'
+        '\t\tupdate_curr_bore(p, delta_exec);\n'
+        '#endif /* CONFIG_SCHED_BORE */\n'
+        '\taccount_cfs_rq_runtime(cfs_rq, delta_exec);\n'
+    )
+    good = (
+        '#ifdef CONFIG_SCHED_BORE\n'
+        '\t\tupdate_curr_bore(task_of(curr), delta_exec);\n'
+        '#endif /* CONFIG_SCHED_BORE */\n'
+        '\t}\n'
+        '\taccount_cfs_rq_runtime(cfs_rq, delta_exec);\n'
+    )
+    if bad in s:
+        s = s.replace(bad, good, 1)
+        write(p, s)
+        return 'fair-update-curr: relocated'
+    if '\t\tupdate_curr_bore(task_of(curr), delta_exec);\n' in s:
         return 'fair-update-curr: already'
-    pat = re.compile(r'(\tif \(entity_is_task\(curr\)\) \{\n\t\tstruct task_struct \*p = task_of\(curr\);\n\n)(\t\tupdate_curr_task\(p, delta_exec\);\n)')
-    m = pat.search(s)
-    if not m:
+    old = '\t\tif (dl_server_active(&rq->fair_server))\n\t\t\tdl_server_update(&rq->fair_server, delta_exec);\n\t}\n'
+    if old not in s:
         return 'fair-update-curr: PATTERN-MISS'
-    block = m.group(1) + '#ifdef CONFIG_SCHED_BORE\n\t\tupdate_curr_bore(p, delta_exec);\n#endif\n' + m.group(2)
-    s = s[:m.start()] + block + s[m.end():]
+    new = (
+        '\t\tif (dl_server_active(&rq->fair_server))\n'
+        '\t\t\tdl_server_update(&rq->fair_server, delta_exec);\n'
+        '#ifdef CONFIG_SCHED_BORE\n'
+        '\t\tupdate_curr_bore(task_of(curr), delta_exec);\n'
+        '#endif /* CONFIG_SCHED_BORE */\n'
+        '\t}\n'
+    )
+    s = s.replace(old, new, 1)
     write(p, s)
     return 'fair-update-curr: patched'
 
@@ -138,6 +182,7 @@ def main():
     res.append(fix_makefile())
     res.append(fix_waitwake())
     res.append(fix_fair_tunable())
+    res.append(fix_set_protect_slice())
     res.append(fix_fair_update_curr())
     res.append(fix_pick_eevdf())
     res.append(fix_bore_default_off())
