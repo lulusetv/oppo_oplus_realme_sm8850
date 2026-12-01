@@ -5,7 +5,7 @@ if [ ! -f "$D" ]; then
  exit 1
 fi
 T=$(mktemp)
-awk '/^CONFIG_KSU/ || /^CONFIG_SUSFS/ || /^CONFIG_RUST/ || /^CONFIG_ANDROID_BINDER_IPC_RUST/ || /^CONFIG_HEADERS_INSTALL/ || /^CONFIG_KPM/ {next} {print}' "$D" > "$T"
+awk '/^CONFIG_RUST/ || /^CONFIG_ANDROID_BINDER_IPC_RUST/ || /^CONFIG_HEADERS_INSTALL/ || /^CONFIG_KPM/ {next} {print}' "$D" > "$T"
 cat "$T" > "$D"
 rm -f "$T"
 cat >> "$D" <<'EOF'
@@ -418,7 +418,7 @@ CONFIG_MAGIC_SYSRQ_DEFAULT_ENABLE=0x1
 # CONFIG_NETFILTER_XT_TARGET_LOG is not set
 # CONFIG_KSU_DEBUG is not set
 CONFIG_KASAN=y
-# CONFIG_KASAN_HW_TAGS is not set
+CONFIG_KASAN_HW_TAGS=y
 # CONFIG_KASAN_SW_TAGS is not set
 CONFIG_KFENCE=y
 CONFIG_UBSAN=y
