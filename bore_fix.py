@@ -107,7 +107,7 @@ def fix_pick_eevdf():
         '#else\n'
         '\tbool run_to_parity = likely(sched_bore) ?\n'
         '\t\tsched_feat(RUN_TO_PARITY_BORE) : sched_feat(RUN_TO_PARITY);\n'
-        '\tif (run_to_parity && curr && protect_slice(curr) &&\n'
+        '\tif (protect && run_to_parity && curr && protect_slice(curr) &&\n'
         '\t\t(!entity_is_task(curr) ||\n'
         '\t\t !task_of(curr)->bore.futex_waiting ||\n'
         '\t\t unlikely(!sched_bore)))\n'
@@ -120,6 +120,19 @@ def fix_pick_eevdf():
     write(p, s)
     return 'pick-eevdf: patched'
 
+def fix_bore_default_off():
+    p = 'kernel/sched/bore.c'
+    s = read(p)
+    old = 'u8   __read_mostly sched_bore                   = 1;'
+    new = 'u8   __read_mostly sched_bore                   = 0;'
+    if new in s:
+        return 'bore-default: already'
+    if old not in s:
+        return 'bore-default: MISS'
+    s = s.replace(old, new, 1)
+    write(p, s)
+    return 'bore-default: patched'
+
 def main():
     res = []
     res.append(fix_makefile())
@@ -127,6 +140,7 @@ def main():
     res.append(fix_fair_tunable())
     res.append(fix_fair_update_curr())
     res.append(fix_pick_eevdf())
+    res.append(fix_bore_default_off())
     for r in res:
         print(r)
     if any('MISS' in r for r in res):
