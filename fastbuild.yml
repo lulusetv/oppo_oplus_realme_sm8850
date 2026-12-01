@@ -497,7 +497,6 @@ jobs:
         if: inputs.better_net
         run: |
           cd kernel_workspace
-          #由于部分机型的vintf兼容性检测规则，在开启CONFIG_IP6_NF_NAT后开机会出现"您的设备内部出现了问题。请联系您的设备制造商了解详情。"的提示，故添加一个配置修复补丁，在编译内核时隐藏CONFIG_IP6_NF_NAT=y但不影响对应功能编译
           cd common
           wget https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/config.patch
           patch -p1 -F 3 < config.patch || true
@@ -509,8 +508,8 @@ jobs:
             cd kernel_workspace
             if [[ "${{ github.event.inputs.bbr_enable }}" == "default" ]]; then
               echo "CONFIG_DEFAULT_TCP_CONG=\"bbr\"" >> ./common/arch/arm64/configs/gki_defconfig
-            else
-              echo "CONFIG_DEFAULT_TCP_CONG=\"${{ github.event.inputs.bbr_enable }}\"" >> ./common/arch/arm64/configs/gki_defconfig
+            elif [[ "${{ github.event.inputs.bbr_enable }}" == "true" ]]; then
+              echo "CONFIG_DEFAULT_TCP_CONG=\"cubic\"" >> ./common/arch/arm64/configs/gki_defconfig
             fi
           fi
 
@@ -585,22 +584,21 @@ jobs:
       - name: 添加制作名称
         run: |
           cd kernel_workspace
-          echo "替换内核版本后缀..."
-          if [[ -n "${{ github.event.inputs.kernel_suffix }}" ]]; then
-            echo "当前内核版本后缀：${{ github.event.inputs.kernel_suffix }}"
-            for f in ./common/scripts/setlocalversion; do
-              sed -i "\$s|echo \"\\\$res\"|echo \"-${{ github.event.inputs.kernel_suffix }}\"|" "$f"
-            done
-            sudo sed -i 's/-4k/-${{ github.event.inputs.KERNEL_SUFFIX }}/g' ./common/arch/arm64/configs/gki_defconfig
-          else
-            echo "当前内核版本后缀：${{ env.KERNEL_NAME }}"
-            for f in ./common/scripts/setlocalversion; do
-              sed -i "\$s|echo \"\\\$res\"|echo \"-${{ env.KERNEL_NAME }}\"|" "$f"
-            done
-            sudo sed -i 's/-4k/-${{ env.KERNEL_NAME }}/g' ./common/arch/arm64/configs/gki_defconfig
+          SUFFIX="${{ github.event.inputs.kernel_suffix }}"
+          if [[ -z "$SUFFIX" ]]; then
+            SUFFIX="${{ env.KERNEL_NAME }}"
           fi
-          sed -i 's/${scm_version}//' ./common/scripts/setlocalversion
-          echo "CONFIG_LOCALVERSION_AUTO=n" >> ./common/arch/arm64/configs/gki_defconfig
+          echo "当前内核版本后缀：$SUFFIX"
+          KMI="-android16-6-g242e1a07f878-ab15865446-4k"
+          FULL="${KMI}-${SUFFIX}"
+          echo "写入 CONFIG_LOCALVERSION：$FULL"
+          DEF=./common/arch/arm64/configs/gki_defconfig
+          sed -i '/^CONFIG_LOCALVERSION[="]/d' "$DEF"
+          sed -i '/^CONFIG_LOCALVERSION_AUTO/d' "$DEF"
+          printf 'CONFIG_LOCALVERSION="%s"\n' "$FULL" >> "$DEF"
+          echo "CONFIG_LOCALVERSION_AUTO=n" >> "$DEF"
+          echo "--- defconfig 中的版本项 ---"
+          grep 'LOCALVERSION' "$DEF"
 
       - name: 应用完整定制配置
         run: |
@@ -624,11 +622,11 @@ jobs:
             exit 1
           fi
           patch -p1 -F 3 < /tmp/bbr3.patch
-          if ! grep -q 'BBR3\|bbr3\|bbr_startup_after_idle' net/ipv4/tcp_bbr.c; then
+          if ! grep -qE 'define BBR_VERSION[[:space:]]+3' net/ipv4/tcp_bbr.c; then
             echo "BBRv3 未落地"
             exit 1
           fi
-          echo "BBRv3 应用完成 version=$(grep -oE 'BBR3?_?[a-z_]*version[^,;]*' net/ipv4/tcp_bbr.c | head -1)"
+          echo "BBRv3 应用完成 $(grep -E 'define BBR_VERSION' net/ipv4/tcp_bbr.c | head -1)"
 
       - name: 应用 BORE 调度器补丁
         run: |
@@ -647,8 +645,10 @@ jobs:
             if [ ! -f "$f" ]; then echo "缺少 $f"; exit 1; fi
           done
           grep -q 'obj-\$(CONFIG_SCHED_BORE) += bore.o' kernel/sched/Makefile || { echo "Makefile 缺 bore.o"; exit 1; }
-          grep -q 'update_curr_bore' kernel/sched/fair.c || { echo "fair.c 缺 update_curr_bore"; exit 1; }
+          grep -q 'update_curr_bore(task_of(curr), delta_exec)' kernel/sched/fair.c || { echo "fair.c 缺 update_curr_bore 调用"; exit 1; }
+          grep -q 'u64 slice = sysctl_sched_base_slice;' kernel/sched/fair.c || { echo "fair.c 缺 set_protect_slice 适配"; exit 1; }
           grep -q 'futex_waiting' kernel/futex/waitwake.c || { echo "waitwake.c 缺 futex_waiting"; exit 1; }
+          grep -q 'sched_bore                   = 0' kernel/sched/bore.c || { echo "sched_bore 默认值未改为 0"; exit 1; }
           echo "BORE 应用完成"
 
       - name: 构建内核
@@ -730,7 +730,7 @@ jobs:
           echo 'export FAKESTAT="'$FAKESTAT'"' >> test-wrapper.sh
           echo 'export FAKETIME="'$FAKETIME'"' >> test-wrapper.sh
           echo 'echo ">>> Wrapper 内部环境检查完毕."' >> test-wrapper.sh
-          echo 'exec "$@"' >> test-wrapper.sh # 执行所有传入的参数
+          echo 'exec "$@"' >> test-wrapper.sh
           chmod +x test-wrapper.sh
           echo "--- [Wrapper Test] 正在测试 (date) 命令 ---"
           ./test-wrapper.sh date
