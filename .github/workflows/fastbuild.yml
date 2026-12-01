@@ -584,20 +584,21 @@ jobs:
       - name: 添加制作名称
         run: |
           cd kernel_workspace
-          echo "替换内核版本后缀..."
-          if [[ -n "${{ github.event.inputs.kernel_suffix }}" ]]; then
-            echo "当前内核版本后缀：${{ github.event.inputs.kernel_suffix }}"
-            for f in ./common/scripts/setlocalversion; do
-              sed -i "\$s|echo \"\\\$res\"|echo \"\\\$res-${{ github.event.inputs.kernel_suffix }}\"|" "$f"
-            done
-          else
-            echo "当前内核版本后缀：${{ env.KERNEL_NAME }}"
-            for f in ./common/scripts/setlocalversion; do
-              sed -i "\$s|echo \"\\\$res\"|echo \"\\\$res-${{ env.KERNEL_NAME }}\"|" "$f"
-            done
+          SUFFIX="${{ github.event.inputs.kernel_suffix }}"
+          if [[ -z "$SUFFIX" ]]; then
+            SUFFIX="${{ env.KERNEL_NAME }}"
           fi
-          sed -i 's/${scm_version}//' ./common/scripts/setlocalversion
-          echo "CONFIG_LOCALVERSION_AUTO=n" >> ./common/arch/arm64/configs/gki_defconfig
+          echo "当前内核版本后缀：$SUFFIX"
+          KMI="-android16-6-g242e1a07f878-ab15865446-4k"
+          FULL="${KMI}-${SUFFIX}"
+          echo "写入 CONFIG_LOCALVERSION：$FULL"
+          DEF=./common/arch/arm64/configs/gki_defconfig
+          sed -i '/^CONFIG_LOCALVERSION[="]/d' "$DEF"
+          sed -i '/^CONFIG_LOCALVERSION_AUTO/d' "$DEF"
+          printf 'CONFIG_LOCALVERSION="%s"\n' "$FULL" >> "$DEF"
+          echo "CONFIG_LOCALVERSION_AUTO=n" >> "$DEF"
+          echo "--- defconfig 中的版本项 ---"
+          grep 'LOCALVERSION' "$DEF"
 
       - name: 应用完整定制配置
         run: |
