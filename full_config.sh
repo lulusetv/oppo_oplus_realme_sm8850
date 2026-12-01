@@ -464,6 +464,7 @@ CONFIG_AIO=y
 CONFIG_ADVISE_SYSCALLS=y
 CONFIG_CACHESTAT_SYSCALL=y
 CONFIG_ANDROID_WRAPFD=y
+CONFIG_LOCALVERSION="-android16-6-g242e1a07f878-ab15865446-4k-Hot"
 EOF
 awk 'BEGIN{n=0} /^CONFIG_[A-Z0-9_]+=/ {k=$0; sub(/=.*/,"",k); if(!(k in seen)){seen[k]=++n; key[n]=k}; last[k]=$0; next} /^# CONFIG_[A-Z0-9_]+ is not set/ {s=$0; k=s; sub(/^# /,"",k); sub(/ is not set.*/,"",k); if(!(k in seen)){seen[k]=++n; key[n]=k}; last[k]=$0; next} END{for(i=1;i<=n;i++) print last[key[i]]}' "$D" > "$D.out"
 mv "$D.out" "$D"
