@@ -613,6 +613,44 @@ jobs:
           echo "--- 最终 defconfig 条数 ---"
           grep -c '^CONFIG_' ./common/arch/arm64/configs/gki_defconfig
 
+      - name: 应用 BBRv3 拥塞控制补丁
+        run: |
+          cd kernel_workspace/common
+          curl -fsSL --retry 3 --max-time 120 -o /tmp/bbr3.patch https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/sched_patch/0001-bbr3.patch
+          echo "补丁大小: $(wc -c < /tmp/bbr3.patch)"
+          if ! patch -p1 --dry-run -F 3 < /tmp/bbr3.patch > /tmp/bbr3_dry.log 2>&1; then
+            echo "BBRv3 dry-run 失败:"
+            grep -E 'FAILED|Hunk' /tmp/bbr3_dry.log | head -30
+            exit 1
+          fi
+          patch -p1 -F 3 < /tmp/bbr3.patch
+          if ! grep -q 'BBR3\|bbr3\|bbr_startup_after_idle' net/ipv4/tcp_bbr.c; then
+            echo "BBRv3 未落地"
+            exit 1
+          fi
+          echo "BBRv3 应用完成 version=$(grep -oE 'BBR3?_?[a-z_]*version[^,;]*' net/ipv4/tcp_bbr.c | head -1)"
+
+      - name: 应用 BORE 调度器补丁
+        run: |
+          cd kernel_workspace/common
+          curl -fsSL --retry 3 --max-time 120 -o /tmp/bore.patch https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/sched_patch/0002-bore.patch
+          echo "补丁大小: $(wc -c < /tmp/bore.patch)"
+          patch -p1 -F 3 < /tmp/bore.patch > /tmp/bore_apply.log 2>&1 || true
+          grep -E 'FAILED' /tmp/bore_apply.log || echo "全部 hunk 成功"
+          echo "--- 手工适配 ---"
+          curl -fsSL --retry 3 --max-time 60 -o /tmp/bore_fix.py https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/bore_fix.py
+          python3 /tmp/bore_fix.py
+          find . -name '*.rej' -delete
+          find . -name '*.orig' -delete
+          echo "--- BORE 落地校验 ---"
+          for f in include/linux/sched/bore.h kernel/sched/bore.c; do
+            if [ ! -f "$f" ]; then echo "缺少 $f"; exit 1; fi
+          done
+          grep -q 'obj-\$(CONFIG_SCHED_BORE) += bore.o' kernel/sched/Makefile || { echo "Makefile 缺 bore.o"; exit 1; }
+          grep -q 'update_curr_bore' kernel/sched/fair.c || { echo "fair.c 缺 update_curr_bore"; exit 1; }
+          grep -q 'futex_waiting' kernel/futex/waitwake.c || { echo "waitwake.c 缺 futex_waiting"; exit 1; }
+          echo "BORE 应用完成"
+
       - name: 构建内核
         run: |
           WORKDIR="$(pwd)"
