@@ -624,11 +624,11 @@ jobs:
             exit 1
           fi
           patch -p1 -F 3 < /tmp/bbr3.patch
-          if ! grep -q 'BBR3\|bbr3\|bbr_startup_after_idle' net/ipv4/tcp_bbr.c; then
+          if ! grep -qE 'define BBR_VERSION[[:space:]]+3' net/ipv4/tcp_bbr.c; then
             echo "BBRv3 未落地"
             exit 1
           fi
-          echo "BBRv3 应用完成 version=$(grep -oE 'BBR3?_?[a-z_]*version[^,;]*' net/ipv4/tcp_bbr.c | head -1)"
+          echo "BBRv3 应用完成 $(grep -E 'define BBR_VERSION' net/ipv4/tcp_bbr.c | head -1)"
 
       - name: 应用 BORE 调度器补丁
         run: |
@@ -649,6 +649,7 @@ jobs:
           grep -q 'obj-\$(CONFIG_SCHED_BORE) += bore.o' kernel/sched/Makefile || { echo "Makefile 缺 bore.o"; exit 1; }
           grep -q 'update_curr_bore' kernel/sched/fair.c || { echo "fair.c 缺 update_curr_bore"; exit 1; }
           grep -q 'futex_waiting' kernel/futex/waitwake.c || { echo "waitwake.c 缺 futex_waiting"; exit 1; }
+          grep -q 'sched_bore                   = 0' kernel/sched/bore.c || { echo "sched_bore 默认值未改为 0"; exit 1; }
           echo "BORE 应用完成"
 
       - name: 构建内核
