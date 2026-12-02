@@ -58,3 +58,103 @@
   <img width="0" height="0" src="https://count.getloli.com/get/@:cctv18" />
 </div>
 
+
+---
+
+## 本 fork 说明
+
+### 设备适配信息
+
+本仓库编译产物仅面向下列机型与系统版本，其他机型刷入风险自负。
+
+| 项目 | 值 |
+|---|---|
+| 机型 | realme GT8 Pro |
+| 型号代码 | RMX5200 |
+| 设备代号 | canoe |
+| 内部编号 | RE6030L1 |
+| SoC | Qualcomm Snapdragon 8 Elite Gen 5（SM8850） |
+| 平台 | canoe / qcom |
+| 架构 | arm64-v8a（aarch64） |
+| 内存 | 16GB（MemTotal 15,499,344 kB） |
+| 系统 | Android 17（SDK 37） |
+| ROM | ColorOS V17.0.0 |
+| 固件版本 | RMX5200_17.0.0.106(CN01) |
+| 安全补丁 | 2026-09-01 |
+| 系统编译时间 | 2026-10-05 10:33:27 CST |
+| 内核基线 | 6.12.69（android16-6 GKI） |
+| 内核构建 | 6.12.69-Hot-V3 |
+| Root 方案 | BakaSU（KernelSU 分支） |
+| ksud | 4.2.0-rc3，uapi 4 |
+| 管理器 | ReSukiSU `com.resukisu.resukisu` 35171 / v4.2.0-rc3 |
+
+匹配判据：`uname -r` 为 `6.12.69-Hot-V3`，且管理器 uapi 显示 4 时，即为本条记录对应的版本。
+
+换机型或换系统大版本后需重新核对内核基线，不可直接套用。
+
+### 相对上游的改动
+
+工作流文件 `.github/workflows/fastbuild_6.12.69_gki.yml`，相对上游只改两处：
+
+| 位置 | 改动 | 用途 |
+|---|---|---|
+| 第 8 行 | `KERNEL_NAME` 后缀改为 `-Hot-V3` | 与上一版本产物区分 |
+| 第 256-270 行 | 新增 15 行 uapi 修正段 | 强制 `KERNEL_SU_UAPI_VERSION = 4`，并将 `KSU_IOCTL_DYNAMIC_MANAGER` 权限改为 `manager_or_root` |
+
+修正段调用 `other_patch/fix_uapi4.sh` 与 `other_patch/fix_dynamic_manager.sh`，路径按 `./uapi` → `./KernelSU/uapi` → `find` 三级兜底，任一脚本失败即 `exit 1` 中断构建。
+
+版本号：`KSU_LOCAL_VERSION := 4471`、`KSU_VERSION=35171` 固定不变，与 ReSukiSU 管理器 `v4.2.0-rc3` 的 versionCode 对齐。
+
+### 构建参数
+
+```
+ksu_type=bakasu
+susfs_enable=true
+kpm_enable=false
+lz4_enable=true
+lz4kd_enable=false
+bbr_enable=false
+droidspaces_enable=false
+better_net=true
+adios_enable=true
+rekernel_enable=true
+baseband_guard=true
+ccache_update=false
+ccache_debug=false
+kernel_suffix=Hot-V3
+```
+
+### Hot-V3
+
+- 工作流 Run #47，`completed success`
+- 产物 `AnyKernel3_BakaSU_35171_6.12_Hot-V3.zip`，20,400,179 字节，md5 `b9ff2f925b69dcbe6c5e1582da6bade4`
+- 内核版本串 `6.12.69-Hot-V3`，Image 42,457,600 字节
+- uapi 修正日志：`[uapi4] 改前: 6` → `[uapi4] 改后: 4` → `[uapi4] OK`
+- dynamic_manager 修正日志：`[fixdm] only_root 计数: 7 -> 6` → `[fixdm] OK 校验通过`
+- 刷入后 `ksud 4.2.0-rc3 (uapi: 4)`，管理器 `35171` / `v4.2.0-rc3`
+- zram 算法 `zstd`，压缩率 3.32:1（132,304,896 → 34,294,728）
+- SUSFS 11 项配置齐全，187 个 `susfs_` 函数符号
+- `CONFIG_REKERNEL=y`、`CONFIG_REKERNEL_NETWORK=y`，baseband_guard 在 LSM 链
+
+构建日志中 `fs/f2fs/Makefile.rej`、`fs/f2fs/compress.c.rej`、`lib/zstd/common/portability_macros.h.rej` 三处 hunk 失败，自 Hot-V2 起即存在，实测开机与日常使用正常。
+
+### Hot-V2
+
+- 同参数构建，内核版本串含 `Hot-V2`
+- 内核侧 uapi 为 6，与管理器 uapi 4 不一致，Hot-V3 已修正
+
+### 上游组件版本
+
+| 组件 | 来源 | 版本 |
+|---|---|---|
+| BakaSU | main 分支 | `8f80c067` |
+| susfs4oki | `oki-android16-6.12` | `2ea91d1c` |
+| Baseband-guard | 默认 | `a5b57f15` |
+| LZ4 | 补丁内置 | 1.10.0 |
+| zstd | 补丁内置 | 1.5.7 |
+
+`susfs_patch/50_add_susfs` 为本仓库维护版本，含 OPPO vendor 适配（`vma_data_pages`），与上游通用版不同，不要替换。
+
+### 刷机
+
+产物为 AnyKernel3 格式，在 KernelSU 管理器内直接刷入。刷前备份 `boot` / `init_boot` / `vendor_boot` / `dtbo` / `vbmeta`。
