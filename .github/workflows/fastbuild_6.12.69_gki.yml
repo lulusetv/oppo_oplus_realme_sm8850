@@ -5,7 +5,7 @@ env:
   ANDROID_VERSION: 'android16'
   KERNEL_VERSION: '6.12'
   SUB_VERSION: '69_gki'
-  KERNEL_NAME: 'android16-6-g242e1a07f878-ab15865446-4k-Hot-V2'
+  KERNEL_NAME: 'android16-6-g242e1a07f878-ab15865446-4k-Hot-V3'
   CCACHE_KEY: ccache-ecsv4-gki-6.12.69
 
 on:
@@ -253,6 +253,21 @@ jobs:
             cd ./KernelSU
             sed -i "s|KSU_LOCAL_VERSION := .*rev-list --count HEAD.*|KSU_LOCAL_VERSION := 4471|" kernel/Kbuild
             KSU_VERSION=35171
+            wget -q -O /tmp/fix_uapi4.sh https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/fix_uapi4.sh
+            wget -q -O /tmp/fix_dynamic_manager.sh https://github.com/$GITHUB_REPOSITORY/raw/refs/heads/$GITHUB_REF_NAME/other_patch/fix_dynamic_manager.sh
+            if [ -f ./uapi/supercall.h ]; then
+              KSU_H=./uapi/supercall.h
+              KSU_D=./kernel/supercall/dispatch.c
+            elif [ -f ./KernelSU/uapi/supercall.h ]; then
+              KSU_H=./KernelSU/uapi/supercall.h
+              KSU_D=./KernelSU/kernel/supercall/dispatch.c
+            else
+              KSU_H=$(find . -path '*/uapi/supercall.h' | head -1)
+              KSU_D=$(find . -path '*/kernel/supercall/dispatch.c' | head -1)
+            fi
+            sh /tmp/fix_uapi4.sh "$KSU_H" || exit 1
+            sh /tmp/fix_dynamic_manager.sh "$KSU_D" || exit 1
+            grep -n 'KERNEL_SU_UAPI_VERSION' "$KSU_H" | head -3
             echo "KSUVER=$KSU_VERSION" >> $GITHUB_ENV
             echo "ksuver=$KSU_VERSION" >> $GITHUB_OUTPUT
           elif [[ ${{ github.event.inputs.ksu_type }} == "ksunext" ]]; then
